@@ -1,14 +1,27 @@
 import {makeNextTrack,transitionPlan,crossfade,BAR} from './music.js';
 import {renderTrack} from './render.js';
-export class DJEngine {
- constructor(onChange=()=>{}){this.onChange=onChange;this.active=0;this.decks=[null,null];this.bias='balanced';this.bars=64;this.imports=[];}
+ export class DJEngine {
+ constructor(onChange=()=>{}){this.onChange=onChange;this.active=0;this.decks=[null,null];this.bias='balanced';this.bars=64;this.imports=[];this.unlocked=false;}
  init(){
  if(this.ctx)return;
- this.ctx=new AudioContext();this.filter=this.ctx.createBiquadFilter();this.filter.type='lowpass';this.filter.frequency.value=20000;
+ const AudioCtx=globalThis.AudioContext||globalThis.webkitAudioContext;
+ this.ctx=new AudioCtx();this.filter=this.ctx.createBiquadFilter();this.filter.type='lowpass';this.filter.frequency.value=20000;
  const limiter=this.ctx.createDynamicsCompressor();limiter.threshold.value=-6;limiter.ratio.value=12;
+ this.masterGain=this.ctx.createGain();this.masterGain.gain.value=1;
  this.analyser=this.ctx.createAnalyser();this.analyser.fftSize=2048;
- this.filter.connect(limiter).connect(this.analyser).connect(this.ctx.destination);
+ this.filter.connect(limiter);
+ limiter.connect(this.masterGain);
+ this.masterGain.connect(this.analyser);
+ this.analyser.connect(this.ctx.destination);
  this.timer=setInterval(()=>this.tick(),100);
+ }
+ unlock(){
+ if(!this.ctx||this.unlocked)return;
+ this.unlocked=true;
+ try{
+  const b=this.ctx.createBuffer(1,1,this.ctx.sampleRate||44100);
+  const s=this.ctx.createBufferSource();s.buffer=b;s.connect(this.ctx.destination);s.start(0);
+ }catch{}
  }
  async prepare(){
  this.onChange('Rendering next track…');
@@ -24,10 +37,20 @@ export class DJEngine {
  async play(){
  this.init();
  if(this.ctx.state==='running'&&this.decks[this.active]){await this.ctx.suspend();return;}
- await this.ctx.resume();
+ // Unlock and resume synchronously inside the user gesture for Safari/iOS/Chrome.
+ this.unlock();
+ const resumePromise=this.ctx.resume();
+ await resumePromise;
  if(!this.decks[this.active]){
  if(this.starting)return;this.starting=true;
- try{if(!this.ready&&this.preparing)await this.preparing;const item=this.ready||await this.prepare();this.ready=null;this.decks[this.active]=this.start(item,this.ctx.currentTime+.1);this.queue();}finally{this.starting=false;}
+ try{
+  if(!this.ready&&this.preparing)await this.preparing;
+  const item=this.ready||await this.prepare();
+  this.ready=null;
+  if(this.ctx.state!=='running')await this.ctx.resume();
+  this.decks[this.active]=this.start(item,this.ctx.currentTime+.1);
+  this.queue();
+ }finally{this.starting=false;}
  }
  }
  start(item,time,muted=false,offset=0){

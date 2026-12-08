@@ -7,13 +7,14 @@ export const VOICES={
  jungle:{bass:'sine',lead:'square',pad:'square',cutoff:1400,attack:.004,release:.4,detune:0}
 };
 export async function renderTrack(track){
- const rate=22050,ctx=new OfflineAudioContext(2,Math.ceil(track.duration*rate),rate),voice=VOICES[track.archetype]||VOICES.liquid;
- const master=ctx.createGain(),comp=ctx.createDynamicsCompressor();master.gain.value=.65;comp.threshold.value=-12;comp.ratio.value=6;master.connect(comp).connect(ctx.destination);
+ const rate=44100,ctx=new OfflineAudioContext(2,Math.ceil(track.duration*rate),rate),voice=VOICES[track.archetype]||VOICES.liquid;
+ const master=ctx.createGain(),comp=ctx.createDynamicsCompressor();master.gain.value=.65;comp.threshold.value=-12;comp.ratio.value=6;master.connect(comp);comp.connect(ctx.destination);
  const rng=random(track.seed+'noise'),noise=ctx.createBuffer(1,rate,rate),data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=rng()*2-1;
  for(const e of track.events){
  const gain=ctx.createGain(),end=Math.min(track.duration,e.time+e.duration);
- const attack=Math.min(e.duration*.25,e.type==='pad'?voice.attack*3:e.type==='lead'?voice.attack:.003);
- gain.gain.setValueAtTime(.0001,e.time);gain.gain.exponentialRampToValueAtTime(e.level,e.time+attack);gain.gain.exponentialRampToValueAtTime(.0001,end);gain.connect(master);
+ if(end<=e.time+.002)continue;
+ const attack=Math.min((end-e.time)*.25,e.type==='pad'?voice.attack*3:e.type==='lead'?voice.attack:.003);
+ gain.gain.setValueAtTime(.0001,e.time);gain.gain.exponentialRampToValueAtTime(Math.max(.001,e.level),e.time+attack);gain.gain.exponentialRampToValueAtTime(.0001,end);gain.connect(master);
  if(e.type==='snare'||e.type==='hat'||e.type==='crash'){
  const src=ctx.createBufferSource(),f=ctx.createBiquadFilter();src.buffer=noise;src.loop=true;src.playbackRate.value=track.archetype==='jungle'?1+(e.time%1)*.25:1;f.type='highpass';f.frequency.value=e.type==='hat'?7000:e.type==='crash'?3500:track.archetype==='neuro'?1900:1000;src.connect(f).connect(gain);src.start(e.time);src.stop(end);
  if(e.type!=='snare')continue;

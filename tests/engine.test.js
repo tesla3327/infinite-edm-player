@@ -44,3 +44,51 @@ test('12 consecutive automatic tracks never repeat archetype or tonic and seeds 
  }
  }
 });
+
+test('audio graph connects non-zero deck signal through masterGain and analyser to destination and resumes synchronously',async()=>{
+ const edges=[];
+ class FakeNode{
+  constructor(kind){this.kind=kind;}
+  connect(target){edges.push([this,target]);return target;}
+  disconnect(){}
+ }
+ class FakeAudioContext{
+  constructor(){this.state='suspended';this.currentTime=0;this.sampleRate=44100;this.destination=new FakeNode('destination');this.resumeCalls=0;}
+  createBiquadFilter(){const n=new FakeNode('biquad');n.frequency={value:0,setTargetAtTime(){}};n.Q={value:0};return n;}
+  createDynamicsCompressor(){const n=new FakeNode('limiter');n.threshold={value:0};n.ratio={value:0};return n;}
+  createGain(){const n=new FakeNode('gain');n.gain={value:1,setValueAtTime(){},linearRampToValueAtTime(){},setValueCurveAtTime(){}};return n;}
+  createAnalyser(){const n=new FakeNode('analyser');n.fftSize=2048;return n;}
+  createBuffer(){return {duration:1};}
+  createBufferSource(){const n=new FakeNode('source');n.start=()=>{n.started=true;};n.stop=()=>{};return n;}
+  async resume(){this.resumeCalls++;this.state='running';}
+  async suspend(){this.state='suspended';}
+ }
+ const prevAudio=globalThis.AudioContext;
+ globalThis.AudioContext=FakeAudioContext;
+ try{
+  const {DJEngine}=await import('../src/engine.js');
+  const engine=new DJEngine();
+  engine.ready={track:makeTrack('audio-route-test',{bars:32}),buffer:{duration:44}};
+  const playPromise=engine.play();
+  // Must call resume() synchronously on Play click before awaiting.
+  assert.equal(engine.ctx.resumeCalls,1);
+  await playPromise;
+  clearInterval(engine.timer);
+  assert.equal(engine.ctx.state,'running');
+  assert.equal(engine.masterGain.gain.value,1);
+  const deck=engine.decks[engine.active];
+  assert.ok(deck&&deck.source.started);
+  for(const band of ['bass','mid','high'])assert.equal(deck.gains[band].gain.value,1);
+  // Walk graph from active source to destination to prove non-broken routing.
+  const seen=new Set([deck.source]),queue=[deck.source];
+  while(queue.length){
+   const cur=queue.shift();
+   for(const [from,to] of edges)if(from===cur&&!seen.has(to)){seen.add(to);queue.push(to);}
+  }
+  assert.ok(seen.has(engine.masterGain),'source reaches masterGain');
+  assert.ok(seen.has(engine.analyser),'source reaches analyser');
+  assert.ok(seen.has(engine.ctx.destination),'source reaches AudioContext.destination');
+ }finally{
+  globalThis.AudioContext=prevAudio;
+ }
+});
