@@ -4,6 +4,18 @@ import {renderTrack} from './render.js';
 import {parseLibrary,saveSeed,exportJSONL} from './library.js';
 const $=id=>document.getElementById(id),status=message=>{$('status').textContent=message;};
 const engine=new DJEngine(status);
+window.__djEngine=engine;
+function playTestTone(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
+ const rate=44100,samples=Math.floor(rate*.35),buf=new ArrayBuffer(44+samples*2),v=new DataView(buf);
+ const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+ str(0,'RIFF');v.setUint32(4,36+samples*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples*2,true);
+ for(let i=0;i<samples;i++){const env=Math.min(1,i/400,(samples-i)/800);v.setInt16(44+i*2,Math.round(Math.sin(2*Math.PI*440*i/rate)*env*0.35*32767),true);}
+ const url=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+ const a=new Audio(url);a.playsInline=true;a.onended=()=>URL.revokeObjectURL(url);
+ a.play().then(()=>status('Played 440Hz <audio> test tone')).catch(e=>status('Test tone blocked: '+e.message));
+}
+if($('testTone'))$('testTone').onclick=playTestTone;
 let library=[];
 try{library=parseLibrary(localStorage.getItem('continuum.likes'));}catch{status('Storage unavailable; seeds can still be exported.');}
 function count(){$('count').textContent=library.length+' saved';}count();
@@ -20,13 +32,20 @@ $('files').onchange=action(()=>engine.addFiles($('files').files));
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();engine.addFiles(e.dataTransfer.files).catch(error=>status(error.message));});
 const canvas=$('visual'),draw=canvas.getContext('2d');
-let spectrum=new Uint8Array(1024),wave=new Uint8Array(2048);
+let spectrum=new Uint8Array(1024),wave=new Uint8Array(2048),floatWave=new Float32Array(2048);
 function frame(){
  requestAnimationFrame(frame);
  const ratio=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight;
  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);}
  draw.setTransform(ratio,0,0,ratio,0,0);draw.clearRect(0,0,w,h);
- if(engine.analyser){engine.analyser.getByteFrequencyData(spectrum);engine.analyser.getByteTimeDomainData(wave);}
+ let peak=0;
+ if(engine.analyser){
+  engine.analyser.getByteFrequencyData(spectrum);
+  engine.analyser.getByteTimeDomainData(wave);
+  engine.analyser.getFloatTimeDomainData(floatWave);
+  for(let i=0;i<floatWave.length;i++){const a=Math.abs(floatWave[i]);if(a>peak)peak=a;}
+ }
+ if($('audioDebug'))$('audioDebug').textContent='Audio: '+(engine.ctx?.state||'idle')+' | peak: '+peak.toFixed(2);
  for(let i=0;i<96;i++){const value=spectrum[Math.floor(i*i/96*8)]||0;draw.fillStyle='rgba(118,244,206,.5)';draw.fillRect(i*w/96,h,value? w/96-2:1,-value/255*h*.8);}
  draw.beginPath();draw.strokeStyle='#b5a3ff';draw.lineWidth=1.5;
  for(let i=0;i<wave.length;i++){const x=i/wave.length*w,y=engine.analyser?wave[i]/255*h:h/2;i?draw.lineTo(x,y):draw.moveTo(x,y);}draw.stroke();

@@ -7,7 +7,7 @@ export const VOICES={
  jungle:{bass:'sine',lead:'square',pad:'square',cutoff:1400,attack:.004,release:.4,detune:0}
 };
 export async function renderTrack(track){
- const rate=44100,ctx=new OfflineAudioContext(2,Math.ceil(track.duration*rate),rate),voice=VOICES[track.archetype]||VOICES.liquid;
+ const rate=22050,ctx=new OfflineAudioContext(2,Math.ceil(track.duration*rate),rate),voice=VOICES[track.archetype]||VOICES.liquid;
  const master=ctx.createGain(),comp=ctx.createDynamicsCompressor();master.gain.value=.65;comp.threshold.value=-12;comp.ratio.value=6;master.connect(comp);comp.connect(ctx.destination);
  const rng=random(track.seed+'noise'),noise=ctx.createBuffer(1,rate,rate),data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=rng()*2-1;
  for(const e of track.events){
@@ -38,5 +38,9 @@ export async function renderTrack(track){
  o.start(e.time);o.stop(end);
  }
  }}
- return ctx.startRendering();
+ const rendered=await ctx.startRendering();
+ let peak=0;
+ for(let c=0;c<rendered.numberOfChannels;c++){const d=rendered.getChannelData(c);for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>peak)peak=a;}}
+ if(peak>1e-4){const scale=.89/peak;for(let c=0;c<rendered.numberOfChannels;c++){const d=rendered.getChannelData(c);for(let i=0;i<d.length;i++)d[i]*=scale;}}
+ return rendered;
 }

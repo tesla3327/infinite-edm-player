@@ -18,9 +18,17 @@ import {renderTrack} from './render.js';
  unlock(){
  if(!this.ctx||this.unlocked)return;
  this.unlocked=true;
+ try{if(globalThis.navigator?.audioSession)globalThis.navigator.audioSession.type='playback';}catch{}
  try{
   const b=this.ctx.createBuffer(1,1,this.ctx.sampleRate||44100);
   const s=this.ctx.createBufferSource();s.buffer=b;s.connect(this.ctx.destination);s.start(0);
+ }catch{}
+ try{
+  if(typeof Audio!=='undefined'){
+   // Tiny silent 44-byte WAV unlocks iOS Safari playback category past the ringer switch.
+   const a=new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
+   a.playsInline=true;a.play()?.catch?.(()=>{});
+  }
  }catch{}
  }
  async prepare(){
