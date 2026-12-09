@@ -6,7 +6,7 @@ test('same seed gives identical arrangement and notes',()=>{assert.deepEqual(mak
 test('different seeds produce distinct music',()=>{assert.notDeepEqual(makeTrack('a').events,makeTrack('b').events);});
 test('complete sectioned arrangements stay inside configured duration',()=>{for(const bars of [32,64,128]){const t=makeTrack('test',{bars});assert.equal(t.duration,bars*BAR);assert.deepEqual(t.sections.map(s=>s.name),['intro','build','drop','breakdown','drop','outro']);assert.ok(t.events.every(e=>e.time>=0&&e.time+e.duration<=t.duration+1e-9));assert.ok(['kick','snare','hat','bass','pad','lead'].every(type=>t.events.some(e=>e.type===type)));}});
 test('vibe controls energy',()=>{assert.ok(makeTrack('x',{bias:'heavy'}).energy>makeTrack('x',{bias:'liquid'}).energy);});
-test('incoming starts on outgoing phrase grid and bass swaps four bars later',()=>{const origin=3.14159,p=transitionPlan(12,origin);assert.ok(p.start>12);assert.ok(Math.abs((p.start-origin)/(16*BEAT)-Math.round((p.start-origin)/(16*BEAT)))<1e-10);assert.equal(p.swap,p.start+4*BAR);assert.equal(p.end,p.start+8*BAR);assert.equal(nextBoundary(origin,origin),origin);});
+test('incoming starts on outgoing phrase grid and bass swaps four bars later',()=>{const origin=3.14159,p=transitionPlan(12,origin);assert.ok(p.start>12);assert.ok(Math.abs((p.start-origin)/(64*BEAT)-Math.round((p.start-origin)/(64*BEAT)))<1e-10);assert.equal(p.swap,p.start+4*BAR);assert.equal(p.end,p.start+8*BAR);assert.equal(nextBoundary(origin,origin),origin);});
 test('equal power highs/mids and clean exclusive bass ownership',()=>{for(let i=0;i<=100;i++){const p=i/100,g=crossfade(p);for(const b of ['high','mid'])assert.ok(Math.abs(g.in[b]**2+g.out[b]**2-1)<1e-12);assert.equal(g.in.bass+g.out.bass,1);}assert.equal(crossfade(.49999).out.bass,1);assert.equal(crossfade(.5).in.bass,1);assert.equal(crossfade(0).in.high,0);assert.ok(crossfade(1).out.high<1e-10);});
 test('seed saves deduplicate and serialize as JSONL',()=>{let rows=saveSeed([],'a','2026-12-08');rows=saveSeed(rows,'a');rows=saveSeed(rows,'b','2026-12-08');assert.equal(rows.length,2);assert.deepEqual(parseLibrary(JSON.stringify(rows)),rows);assert.deepEqual(exportJSONL(rows).trim().split('\n').map(JSON.parse),rows);assert.equal(exportJSONL([]),'');});
 test('negative controls reject seeds, bounds and handle corrupt persisted state',()=>{for(const seed of ['',null,12,' '.repeat(2)])assert.throws(()=>random(seed));for(const p of [-.1,1.1,NaN,Infinity])assert.throws(()=>crossfade(p));assert.throws(()=>makeTrack('a',{bars:1}));assert.deepEqual(parseLibrary('{broken'),[]);assert.deepEqual(parseLibrary('{}'),[]);assert.deepEqual(parseLibrary('[{"seed":null,"savedAt":"x"}]'),[]);assert.equal(parseLibrary('[{"seed":"a","savedAt":"x"},{"seed":"a","savedAt":"x"}]').length,1);});
@@ -18,7 +18,7 @@ test('four archetypes have distinct arrangements and playable synth voices',asyn
  const tracks=Object.keys(ARCHETYPES).map(archetype=>makeTrack('ear-test',{archetype,bars:32}));
  assert.equal(new Set(tracks.map(t=>t.bassStyle)).size,4);
  assert.equal(new Set(tracks.map(t=>t.timbre)).size,4);
- assert.deepEqual(new Set(tracks.map(t=>t.mode)),new Set(['Dorian','Phrygian','Aeolian']));
+ assert.ok(tracks.every(t=>['Dorian','Phrygian','Aeolian','Ionian'].includes(t.mode)));
  const signature=types=>tracks.map(t=>JSON.stringify(t.events.filter(e=>types.includes(e.type))));
  assert.equal(new Set(signature(['kick','snare','hat'])).size,4);
  assert.equal(new Set(signature(['bass'])).size,4);
@@ -92,3 +92,10 @@ test('audio graph connects non-zero deck signal through masterGain and analyser 
   globalThis.AudioContext=prevAudio;
  }
 });
+
+test('20 automatic selections follow the Camelot wheel with diverse keys and archetypes',async()=>{
+ const {makeNextTrack,isCamelotCompatible}=await import('../src/music.js');
+ assert.ok(isCamelotCompatible('12A','1A'));assert.ok(isCamelotCompatible('7A','7B'));assert.ok(!isCamelotCompatible('7A','8B'));assert.ok(!isCamelotCompatible('0A','1A'));
+ let previous=makeTrack('wheel');for(let i=0;i<20;i++){const next=makeNextTrack('wheel-'+i,{previous});assert.ok(isCamelotCompatible(previous.camelot,next.camelot));assert.notEqual(next.key,previous.key);assert.notEqual(next.archetype,previous.archetype);previous=next;}
+});
+test('strong beat motif notes follow active chord tones',()=>{for(const archetype of ['liquid','neuro','anthem','jungle']){const t=makeTrack('motif',{archetype});const strong=t.events.filter(e=>e.type==='lead'&&e.strong);assert.ok(strong.length>0);assert.ok(strong.filter(e=>t.chords[Math.floor(e.time/BAR+1e-9)].tones.includes(e.note%12)).length/strong.length>=.5);}});

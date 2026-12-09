@@ -55,7 +55,7 @@ function frame(){
  $('fader').style.left=position*100+'%';
  const bass=t&&now>=t.swap?t.next:engine.active;
  $('swap').textContent='BASS • '+(bass===0?'A':'B');
- $('transition').textContent=t?(now<t.start?'Waiting for phrase downbeat':now<t.swap?'Blending highs + mids · bass swap on next phrase':'Bass swapped · outgoing deck fading'):'8-bar phrase transition · 4-bar bass handoff';
+ $('transition').textContent=t?t.harmonic+' · '+(now<t.start?'Waiting for phrase downbeat':now<t.swap?'Blending highs + mids · bass swap on next phrase':'Bass swapped · outgoing deck fading'):'8-bar phrase transition · 4-bar bass handoff';
  $('play').textContent=engine.ctx?.state==='running'?'Ⅱ Pause':'▶ Play';
  $('skip').disabled=!engine.decks[engine.active]||!!t||engine.skipping;
  for(let i=0;i<2;i++){
@@ -65,7 +65,7 @@ function frame(){
  if(!el.firstChild){for(const tag of ['h2','div','p','p','p'])el.appendChild(document.createElement(tag));const m=document.createElement('div');m.className='meter';m.appendChild(document.createElement('div'));el.appendChild(m);}
  el.children[0].textContent='DECK '+(i?'B':'A')+' / '+(d?(!playing||now<playing.cueTime?'CUED':engine.ctx.state==='suspended'?'PAUSED':'LIVE'):'STANDBY');
  el.children[1].className='seed';el.children[1].textContent=d?d.track.seed:'Awaiting the next signal';
- el.children[2].textContent=d?d.track.bpm+' BPM · '+d.track.key+' '+(d.track.mode||'')+' · '+(d.track.archetypeName||d.track.vibe):'Procedural synthesis / local audio';
+ el.children[2].textContent=d?d.track.bpm+' BPM · '+(d.track.camelot||'')+' '+d.track.key+' · '+(d.track.mode||'')+' · '+(d.track.archetypeName||d.track.vibe):'Procedural synthesis / local audio';
  el.children[3].textContent=d?'Energy '+Math.round(d.track.energy*100)+'% · '+(d.track.sections.find(s=>elapsed>=s.start&&elapsed<s.end)?.name||'outro'):'';
  el.children[4].textContent=d?Math.floor(elapsed)+' / '+Math.floor(d.track.duration)+' sec':'';
  el.children[5].firstChild.style.width=d?Math.min(100,elapsed/d.track.duration*100)+'%':'0%';

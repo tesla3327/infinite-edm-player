@@ -65,25 +65,26 @@ import {renderTrack} from './render.js';
  if(item.track.archetype)this.lastGenerated=item.track;
  const source=this.ctx.createBufferSource();source.buffer=item.buffer;
  const gains={};
+ const hpf=this.ctx.createBiquadFilter();hpf.type='highpass';hpf.frequency.value=20;hpf.Q.value=.707;source.connect(hpf);
  // Fourth-order Linkwitz–Riley-style complementary crossover bands.
  const chain=(type,freq,input)=>{let node=input;for(let n=0;n<2;n++){const f=this.ctx.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=Math.SQRT1_2;node.connect(f);node=f;}return node;};
  for(const band of ['bass','mid','high']){
- let node=source;
+ let node=hpf;
  if(band!=='high')node=chain('lowpass',band==='bass'?220:2600,node);
  if(band!=='bass')node=chain('highpass',band==='high'?2600:220,node);
  const g=this.ctx.createGain();g.gain.value=muted?0:1;node.connect(g).connect(this.filter);gains[band]=g;
  }
- source.onended=()=>{source.disconnect();for(const gain of Object.values(gains))gain.disconnect();};
+ source.onended=()=>{source.disconnect();hpf.disconnect();for(const gain of Object.values(gains))gain.disconnect();};
  source.start(time,offset);
- return {...item,source,gains,start:time-offset,cueTime:time};
+ return {...item,source,gains,hpf,start:time-offset,cueTime:time};
  }
- async skip(){
+ async skip(automatic=false){
  if(!this.ctx||!this.decks[this.active]||this.transition||this.skipping)return;
  this.skipping=true;
  try{
  if(!this.ready)await this.queue();
  if(!this.ready)return;
- const outgoing=this.decks[this.active],plan=transitionPlan(this.ctx.currentTime,outgoing.start);
+ const outgoing=this.decks[this.active],plan=transitionPlan(automatic?outgoing.start+Math.floor((outgoing.track.bars-8)/16)*16*BAR-.2:this.ctx.currentTime,outgoing.start,automatic?64:16);
  // Start the intro on the shared phrase downbeat.
  const drop=this.ready.track.sections.find(s=>s.name==='drop');
  const offset=drop?Math.max(0,drop.start-BAR*4):0;
@@ -100,8 +101,10 @@ import {renderTrack} from './render.js';
  outgoing.gains.bass.gain.linearRampToValueAtTime(0,plan.swap);
  incoming.gains.bass.gain.setValueAtTime(0,plan.swap);
  incoming.gains.bass.gain.linearRampToValueAtTime(1,plan.swap+.006);
+ outgoing.hpf.frequency.setValueAtTime(20,plan.start);
+ outgoing.hpf.frequency.exponentialRampToValueAtTime(3200,plan.end);
  outgoing.source.stop(plan.end);
- this.transition={...plan,next};this.onChange('Phrase-locked transition queued');
+ this.transition={...plan,next,harmonic:`${outgoing.track.camelot||'?'} → ${incoming.track.camelot||'?'}`};this.onChange(this.transition.harmonic+' · Phrase-locked transition queued');
  }finally{this.skipping=false;}
  }
  tick(){
@@ -109,7 +112,7 @@ import {renderTrack} from './render.js';
  const now=this.ctx.currentTime;
  if(this.transition&&now>=this.transition.end){this.decks[this.active]=null;this.active=this.transition.next;this.transition=null;this.queue();}
  const d=this.decks[this.active];
- if(d&&!this.transition&&now-d.start>=d.track.duration-BAR*13)this.skip().catch(e=>this.onChange(e.message));
+ if(d&&!this.transition&&now>=d.start+Math.floor((d.track.bars-8)/16)*16*BAR-.3)this.skip(true).catch(e=>this.onChange(e.message));
  }
  setFilter(value){
  if(!this.ctx)return;

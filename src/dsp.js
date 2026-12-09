@@ -47,6 +47,7 @@ export function renderStem(track,stem){
  const t=j/SAMPLE_RATE,f=freq+(target-freq)*Math.min(1,t/.12),dt=f/SAMPLE_RATE;subphase+=TAU*dt;
  let l=0,r=0;
  for(let v=0;v<voices;v++){const step=dt*steps[v];phases[v]+=step;if(phases[v]>=1)phases[v]-=1;const x=sub?Math.sin(subphase)+.12*Math.sin(subphase*3):saw(phases[v],step);const pan=voices===1?.5:v/(voices-1);l+=x*(1-.6*pan)/voices;r+=x*(.4+.6*pan)/voices;}
+ if(e.sweep&&j%256===0){const cut=300+7000*j/len;fl.set(cut);fr.set(cut*1.03);}
  if(neuro&&bass&&j%64===0){const cut=450+1400*(.5+.5*Math.sin(TAU*(e.time+t)*track.bpm/120));fl.set(cut,1.8);fr.set(cut*1.03,1.8);}
  if(!sub){l=fl.process(l);r=fr.process(r);if(bass){l=Math.tanh(l*2.5)*.65+Math.sin(subphase)*.35;r=Math.tanh(r*2.5)*.65+Math.sin(subphase)*.35;}}
  const attack=pad?.09:.004,release=pad?.25:.025,env=Math.min(1,t/attack,(len-j)/(SAMPLE_RATE*release)),gain=e.level*(bass?2.5:pad?2.5:2)*env;
@@ -75,5 +76,6 @@ export function masterTrack(stems,track){
  for(let i=0;i<n;i++){let l=out[0][i]+wet[0][i],r=out[1][i]+wet[1][i];const peak=Math.max(Math.abs(l),Math.abs(r));env+=(peak>env?.008:.00015)*(peak-env);const gain=env>.24?(.24+(env-.24)/3)/env:1;l=Math.tanh(l*gain*2);r=Math.tanh(r*gain*2);out[0][i]=l;out[1][i]=r;sum+=l*l+r*r;}
  const rms=Math.sqrt(sum/(2*n)),gain=Math.min(8,.23/Math.max(.000001,rms));
  for(let c=0;c<2;c++)for(let i=0;i<n;i++){const fade=Math.min(1,i/220,(n-1-i)/220);out[c][i]=Math.max(-.891,Math.min(.891,out[c][i]*gain))*fade;}
+ for(const breath of track.breaths||[]){const start=Math.round(breath.start*SAMPLE_RATE),end=Math.round(breath.end*SAMPLE_RATE);for(let c=0;c<2;c++)for(let i=start;i<end;i++)out[c][i]*=Math.max(0,1-(i-start)/220);}
  return out;
 }

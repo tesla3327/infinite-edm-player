@@ -22,7 +22,10 @@ for(const archetype of Object.keys(ARCHETYPES))test(`64-bar ${archetype}: stereo
  assert.equal(buffer.sampleRate,44100);assert.equal(buffer.numberOfChannels,2);assert.equal(buffer.length,Math.ceil(track.duration*44100));
  let peak=0,sum=0,width=0;const l=buffer.getChannelData(0),r=buffer.getChannelData(1);
  for(let i=0;i<l.length;i++){assert.ok(Number.isFinite(l[i])&&Number.isFinite(r[i]));peak=Math.max(peak,Math.abs(l[i]),Math.abs(r[i]));sum+=l[i]*l[i]+r[i]*r[i];width+=Math.abs(l[i]-r[i]);}
- const rms=Math.sqrt(sum/(2*l.length));assert.ok(peak<=.90);assert.ok(rms>.18&&rms<.28,`RMS ${rms}`);assert.ok(width/l.length>.001);assert.ok(elapsed<10000,`Render took ${elapsed}ms`);
+ const rms=Math.sqrt(sum/(2*l.length));assert.ok(peak<=.90);assert.ok(rms>.18&&rms<.28,`RMS ${rms}`);assert.ok(width/l.length>.001);assert.ok(elapsed<1500,`Render took ${elapsed}ms`);
+ const rmsSection=s=>{let sum=0,count=0;for(let i=Math.ceil(s.start*44100);i<Math.floor(s.end*44100);i++){sum+=l[i]*l[i]+r[i]*r[i];count+=2;}return Math.sqrt(sum/count);};
+ const breakdown=rmsSection(track.sections.find(s=>s.name==='breakdown'));
+ for(const drop of track.sections.filter(s=>s.name==='drop'))assert.ok(20*Math.log10(rmsSection(drop)/breakdown)>=2.5);
  console.log(`${archetype}: ${elapsed.toFixed(0)}ms, RMS ${rms.toFixed(3)}, peak ${peak.toFixed(3)}`);
 });
 test('unavailable Workers use deterministic in-process DSP and playback context receives stereo PCM',async()=>{
