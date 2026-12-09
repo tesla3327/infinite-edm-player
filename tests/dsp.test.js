@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SVF,saturate,sidechainEnvelope,duck,reverbDelay,SAMPLE_RATE} from '../src/dsp.js';
+import {SVF,saturate,sidechainEnvelope,duck,reverbDelay,renderStem,SAMPLE_RATE} from '../src/dsp.js';
 import {renderTrack} from '../src/render.js';
 import {makeTrack,ARCHETYPES} from '../src/music.js';
 test('SVF rejects high frequencies and stays stable during resonant sweeps',()=>{
@@ -41,4 +41,16 @@ test('unavailable Workers use deterministic in-process DSP and playback context 
  globalThis.Worker=class {constructor(){throw new Error('Worker unavailable');}};
  const blocked=await renderTrack(track);assert.deepEqual(blocked.getChannelData(0),fallback.getChannelData(0));
  }finally{globalThis.Worker=previous;}
+});
+
+test('all 14 patches produce distinct drum, bass, pad and lead PCM',()=>{
+ for(const stem of ['drums','bass','pad','lead']){
+ const signatures=Object.keys(ARCHETYPES).map(archetype=>{
+ const track=makeTrack('patch-test',{archetype,bars:32});
+ const event={type:stem==='drums'?'snare':stem,time:0,note:stem==='bass'?36:60,duration:.2,level:.1};
+ const {channels}=renderStem({...track,duration:.25,events:[event]},stem);
+ return JSON.stringify(Array.from(channels[0].subarray(100,300)));
+ });
+ assert.equal(new Set(signatures).size,14,`${stem} patches must sound distinct`);
+ }
 });

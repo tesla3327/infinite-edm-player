@@ -1,5 +1,6 @@
 import {SAMPLE_RATE,renderStem,masterTrack} from './dsp.js';
-export const VOICES={liquid:{bass:'warm-sub',pad:'velvet'},neuro:{bass:'resonant-reese',pad:'stab'},anthem:{bass:'reese',lead:'supersaw'},jungle:{bass:'808-slide',lead:'dub'}};
+import {ARCHETYPES} from './music.js';
+export const VOICES=Object.fromEntries(Object.entries(ARCHETYPES).map(([id,p])=>[id,p.voice]));
 function job(worker,data,transfer=[]){return new Promise((resolve,reject)=>{worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data.result);worker.onerror=e=>reject(new Error(e.message||'DSP worker failed'));worker.onmessageerror=()=>reject(new Error('DSP worker transfer failed'));worker.postMessage(data,transfer);});}
 export async function renderTrack(track,context){
  let channels;

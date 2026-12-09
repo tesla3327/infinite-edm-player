@@ -1,7 +1,7 @@
 import {makeNextTrack,transitionPlan,crossfade,BAR} from './music.js';
 import {renderTrack} from './render.js';
  export class DJEngine {
- constructor(onChange=()=>{}){this.onChange=onChange;this.active=0;this.decks=[null,null];this.bias='balanced';this.bars=64;this.imports=[];this.unlocked=false;}
+ constructor(onChange=()=>{}){this.onChange=onChange;this.active=0;this.decks=[null,null];this.bias='all';this.bars=64;this.imports=[];this.unlocked=false;}
  init(){
  if(this.ctx)return;
  const AudioCtx=globalThis.AudioContext||globalThis.webkitAudioContext;

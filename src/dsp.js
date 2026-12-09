@@ -1,4 +1,4 @@
-import {random} from './music.js';
+import {random,ARCHETYPES} from './music.js';
 export const SAMPLE_RATE=44100;
 const TAU=2*Math.PI;
 export const saturate=(x,drive=1)=>Math.tanh(x*drive);
@@ -33,20 +33,39 @@ export function drumShot(type,variant=0){
 // PolyBLEP removes discontinuity aliasing from saw voices.
 function saw(p,dt){let b=0;if(p<dt){const t=p/dt;b=t+t-t*t-1;}else if(p>1-dt){const t=(p-1)/dt;b=t*t+t+t+1;}return 2*p-1-b;}
 export function renderStem(track,stem){
+ const voice=track.voice||ARCHETYPES[track.archetype]?.voice||ARCHETYPES.neuro.voice;
  const n=Math.ceil(track.duration*SAMPLE_RATE),out=[new Float32Array(n),new Float32Array(n)],send=[new Float32Array(n),new Float32Array(n)];
  for(const e of track.events){const drum=['kick','snare','hat','crash'].includes(e.type);if(stem==='drums'?!drum:e.type!==stem)continue;
  const start=Math.round(e.time*SAMPLE_RATE);
- if(drum){const variant=track.archetype==='jungle'?Math.floor(e.time*8)%3:0,shot=drumShot(e.type,variant),len=Math.min(shot[0].length,n-start,track.archetype==='jungle'&&e.type==='snare'?Math.ceil(e.duration*SAMPLE_RATE):n);
- for(let c=0;c<2;c++)for(let j=0;j<len;j++){const x=shot[c][j]*Math.min(1,(len-j)/88)*e.level*(e.type==='snare'?1.65:1);out[c][start+j]+=x;if(e.type==='snare')send[c][start+j]+=x*.16;}
+ if(drum){const variant=voice.kit*.3+(track.family==='jungle'?Math.floor(e.time*8)%3:0),shot=drumShot(e.type,variant),len=Math.min(shot[0].length,n-start,['jungle','drumfunk','minimal'].includes(track.archetype)&&e.type==='snare'?Math.ceil(e.duration*SAMPLE_RATE):n);
+ for(let c=0;c<2;c++)for(let j=0;j<len;j++){const x=shot[c][j]*Math.min(1,(len-j)/88)*e.level*(e.type==='snare'?1.65:1);out[c][start+j]+=x;if(e.type==='snare')send[c][start+j]+=x*(track.archetype==='dubjungle'?.6:.16);}
  continue;}
- const bass=stem==='bass',pad=stem==='pad',neuro=track.archetype==='neuro',anthem=track.archetype==='anthem',sub=bass&&(track.archetype==='liquid'||track.archetype==='jungle');
- const len=Math.min(n-start,Math.ceil(e.duration*SAMPLE_RATE)),freq=440*2**((e.note-69)/12),target=e.slide==null?freq:440*2**((e.slide-69)/12),voices=sub?1:anthem&&!bass&&!pad?5:3;
- const phases=new Float64Array(voices),steps=Array.from({length:voices},(_,v)=>2**(((v-(voices-1)/2)*(neuro?12:7))/1200));
- const fl=new SVF(pad?2400:1800,neuro?1.8:.707),fr=new SVF(pad?2600:1900,neuro?1.8:.707);let subphase=0;
+ const bass=stem==='bass',pad=stem==='pad',neuro=track.archetype==='neuro',sub=bass&&['warm-sub','round-sub','sine-air','808-slide','dub-808','deep-sub','pure-sub','distorted-808'].includes(voice.bass);
+ const melodic=['rhodes','piano-saw','fm-bell','wood-fm','cinema','click'].includes(voice.lead),square=['dub-square','skank','square-screech'].includes(voice.lead),crunchy=['warehouse','grit','rock-saw'].includes(voice.lead);
+ const len=Math.min(n-start,Math.ceil(e.duration*SAMPLE_RATE)),freq=440*2**((e.note-69)/12),target=e.slide==null?freq:440*2**((e.slide-69)/12),voices=sub||(pad&&voice.pad==='velvet')?1:!bass&&!pad&&['supersaw','rock-saw'].includes(voice.lead)?5:3;
+ const phases=new Float64Array(voices),steps=Array.from({length:voices},(_,v)=>2**(((v-(voices-1)/2)*(neuro?12:3+voice.kit*.6))/1200));
+ const fl=new SVF(pad?1000+voice.kit*100:1800,neuro?1.8:.707),fr=new SVF(pad?1100+voice.kit*100:1900,neuro?1.8:.707);let subphase=0;
  for(let j=0;j<len;j++){
  const t=j/SAMPLE_RATE,f=freq+(target-freq)*Math.min(1,t/.12),dt=f/SAMPLE_RATE;subphase+=TAU*dt;
  let l=0,r=0;
- for(let v=0;v<voices;v++){const step=dt*steps[v];phases[v]+=step;if(phases[v]>=1)phases[v]-=1;const x=sub?Math.sin(subphase)+.12*Math.sin(subphase*3):saw(phases[v],step);const pan=voices===1?.5:v/(voices-1);l+=x*(1-.6*pan)/voices;r+=x*(.4+.6*pan)/voices;}
+ for(let v=0;v<voices;v++){const step=dt*steps[v];phases[v]+=step;if(phases[v]>=1)phases[v]-=1;let x=sub?Math.sin(subphase)+(.04+voice.kit*.012)*Math.sin(subphase*3):saw(phases[v],step);
+ if(bass&&voice.bass==='distorted-808')x=Math.tanh(x*4)*Math.exp(-t*1.5);
+ if(bass&&!sub){
+ const wobble=Math.sin(TAU*t*(voice.bass==='frog'?8:3));
+ if(voice.bass==='fm-reese'||voice.bass==='frog')x=Math.sin(TAU*phases[v]+(voice.bass==='frog'?5:3)*Math.sin(subphase*2)*(1+wobble*.5));
+ else x=Math.tanh(x*(voice.bass==='crunch'?5:2))+ .2*Math.sin(subphase*(voice.bass==='industrial'?1.01:2));
+ }
+ if(pad&&voice.pad==='velvet')x=Math.sin(TAU*phases[v]+.45*Math.sin(TAU*phases[v]*2)*Math.exp(-t*3))*Math.exp(-t*.65);
+ if(!bass&&!pad){
+ if(melodic){
+ const index=voice.lead==='fm-bell'?3:voice.lead==='wood-fm'?1.7:.5;
+ x=Math.sin(TAU*phases[v]+index*Math.sin(TAU*phases[v]* (voice.lead==='fm-bell'?3.5:2))*Math.exp(-t*5))*Math.exp(-t*(voice.lead==='click'?30:2));
+  if(voice.lead==='piano-saw')x=.65*x+.35*saw(phases[v],step);
+ }else if(square)x=Math.tanh(Math.sin(TAU*phases[v])*5)*Math.exp(-t*4);
+ else if(voice.lead==='metal')x=Math.sin(TAU*phases[v]+2*Math.sin(subphase*3.14))*Math.exp(-t*8);
+ else if(crunchy)x=Math.tanh(x*3)*Math.exp(-t*2);
+ }
+ const pan=voices===1?.5:v/(voices-1);l+=x*(1-.6*pan)/voices;r+=x*(.4+.6*pan)/voices;}
  if(e.sweep&&j%256===0){const cut=300+7000*j/len;fl.set(cut);fr.set(cut*1.03);}
  if(neuro&&bass&&j%64===0){const cut=450+1400*(.5+.5*Math.sin(TAU*(e.time+t)*track.bpm/120));fl.set(cut,1.8);fr.set(cut*1.03,1.8);}
  if(!sub){l=fl.process(l);r=fr.process(r);if(bass){l=Math.tanh(l*2.5)*.65+Math.sin(subphase)*.35;r=Math.tanh(r*2.5)*.65+Math.sin(subphase)*.35;}}

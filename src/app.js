@@ -65,7 +65,7 @@ function frame(){
  if(!el.firstChild){for(const tag of ['h2','div','p','p','p'])el.appendChild(document.createElement(tag));const m=document.createElement('div');m.className='meter';m.appendChild(document.createElement('div'));el.appendChild(m);}
  el.children[0].textContent='DECK '+(i?'B':'A')+' / '+(d?(!playing||now<playing.cueTime?'CUED':engine.ctx.state==='suspended'?'PAUSED':'LIVE'):'STANDBY');
  el.children[1].className='seed';el.children[1].textContent=d?d.track.seed:'Awaiting the next signal';
- el.children[2].textContent=d?d.track.bpm+' BPM · '+(d.track.camelot||'')+' '+d.track.key+' · '+(d.track.mode||'')+' · '+(d.track.archetypeName||d.track.vibe):'Procedural synthesis / local audio';
+ el.children[2].textContent=d?d.track.bpm+' BPM · '+(d.track.camelot||'')+' '+d.track.key+' · '+(d.track.mode||'')+' · '+(d.track.archetypeName||d.track.vibe)+' · '+(d.track.influence||''):'Procedural synthesis / local audio';
  el.children[3].textContent=d?'Energy '+Math.round(d.track.energy*100)+'% · '+(d.track.sections.find(s=>elapsed>=s.start&&elapsed<s.end)?.name||'outro'):'';
  el.children[4].textContent=d?Math.floor(elapsed)+' / '+Math.floor(d.track.duration)+' sec':'';
  el.children[5].firstChild.style.width=d?Math.min(100,elapsed/d.track.duration*100)+'%':'0%';

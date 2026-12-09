@@ -11,19 +11,23 @@ test('equal power highs/mids and clean exclusive bass ownership',()=>{for(let i=
 test('seed saves deduplicate and serialize as JSONL',()=>{let rows=saveSeed([],'a','2026-12-08');rows=saveSeed(rows,'a');rows=saveSeed(rows,'b','2026-12-08');assert.equal(rows.length,2);assert.deepEqual(parseLibrary(JSON.stringify(rows)),rows);assert.deepEqual(exportJSONL(rows).trim().split('\n').map(JSON.parse),rows);assert.equal(exportJSONL([]),'');});
 test('negative controls reject seeds, bounds and handle corrupt persisted state',()=>{for(const seed of ['',null,12,' '.repeat(2)])assert.throws(()=>random(seed));for(const p of [-.1,1.1,NaN,Infinity])assert.throws(()=>crossfade(p));assert.throws(()=>makeTrack('a',{bars:1}));assert.deepEqual(parseLibrary('{broken'),[]);assert.deepEqual(parseLibrary('{}'),[]);assert.deepEqual(parseLibrary('[{"seed":null,"savedAt":"x"}]'),[]);assert.equal(parseLibrary('[{"seed":"a","savedAt":"x"},{"seed":"a","savedAt":"x"}]').length,1);});
 
-test('four archetypes have distinct arrangements and playable synth voices',async()=>{
+test('14 styles have distinct arrangements and playable synth voices',async()=>{
  const {ARCHETYPES}=await import('../src/music.js');
  const {VOICES}=await import('../src/render.js');
- assert.equal(Object.keys(ARCHETYPES).length,4);
+ assert.equal(Object.keys(ARCHETYPES).length,14);
+ for(const p of Object.values(ARCHETYPES)){assert.ok(['liquid','dark','jungle','dancefloor'].includes(p.family));assert.ok(p.influence.endsWith('vibe'));}
+ assert.equal(new Set(Object.values(ARCHETYPES).map(p=>JSON.stringify([p.kick,p.snare,p.hats]))).size,14);
+ assert.equal(new Set(Object.values(ARCHETYPES).map(p=>p.voice.bass)).size,14);
+ assert.equal(new Set(Object.values(ARCHETYPES).map(p=>p.voice.lead)).size,14);
  const tracks=Object.keys(ARCHETYPES).map(archetype=>makeTrack('ear-test',{archetype,bars:32}));
- assert.equal(new Set(tracks.map(t=>t.bassStyle)).size,4);
- assert.equal(new Set(tracks.map(t=>t.timbre)).size,4);
+ assert.equal(new Set(tracks.map(t=>t.bassStyle)).size,14);
+ assert.equal(new Set(tracks.map(t=>t.timbre)).size,14);
  assert.ok(tracks.every(t=>['Dorian','Phrygian','Aeolian','Ionian'].includes(t.mode)));
  const signature=types=>tracks.map(t=>JSON.stringify(t.events.filter(e=>types.includes(e.type))));
- assert.equal(new Set(signature(['kick','snare','hat'])).size,4);
- assert.equal(new Set(signature(['bass'])).size,4);
- assert.equal(new Set(signature(['lead'])).size,4);
- assert.equal(new Set(Object.values(VOICES).map(v=>JSON.stringify(v))).size,4);
+ assert.equal(new Set(signature(['kick','snare','hat'])).size,14);
+ assert.equal(new Set(signature(['bass'])).size,14);
+ assert.equal(new Set(signature(['lead'])).size,14);
+ assert.equal(new Set(Object.values(VOICES).map(v=>JSON.stringify(v))).size,14);
  for(const t of tracks){
  assert.ok(VOICES[t.archetype]);
  assert.ok(t.events.every(e=>e.time+e.duration<=t.duration+1e-9));
@@ -31,14 +35,15 @@ test('four archetypes have distinct arrangements and playable synth voices',asyn
  }
  assert.throws(()=>makeTrack('a',{archetype:'unknown'}));
 });
-test('12 consecutive automatic tracks never repeat archetype or tonic and seeds replay exactly',async()=>{
- const {makeNextTrack}=await import('../src/music.js');
- for(const bias of ['balanced','heavy','liquid']){
+test('20 consecutive automatic tracks never repeat archetype or tonic and seeds replay exactly',async()=>{
+ const {makeNextTrack,isCamelotCompatible}=await import('../src/music.js');
+ for(const bias of ['all','liquid','dark','jungle','dancefloor','balanced','heavy']){
  let previous;
- for(let i=0;i<12;i++){
+ for(let i=0;i<20;i++){
  // Reusing even the same input seed must still respect playback history.
  const track=makeNextTrack('sequence',{previous,bias,bars:32});
- if(previous){assert.notEqual(track.archetype,previous.archetype);assert.notEqual(track.key,previous.key);}
+ if(previous){assert.notEqual(track.archetype,previous.archetype);assert.notEqual(track.key,previous.key);assert.ok(isCamelotCompatible(track.camelot,previous.camelot));}
+ if(!['all','balanced'].includes(bias))assert.equal(track.family,({heavy:'dark'})[bias]||bias);
  assert.deepEqual(track,makeTrack(track.seed,{bias,bars:32}));
  previous=track;
  }
@@ -99,3 +104,9 @@ test('20 automatic selections follow the Camelot wheel with diverse keys and arc
  let previous=makeTrack('wheel');for(let i=0;i<20;i++){const next=makeNextTrack('wheel-'+i,{previous});assert.ok(isCamelotCompatible(previous.camelot,next.camelot));assert.notEqual(next.key,previous.key);assert.notEqual(next.archetype,previous.archetype);previous=next;}
 });
 test('strong beat motif notes follow active chord tones',()=>{for(const archetype of ['liquid','neuro','anthem','jungle']){const t=makeTrack('motif',{archetype});const strong=t.events.filter(e=>e.type==='lead'&&e.strong);assert.ok(strong.length>0);assert.ok(strong.filter(e=>t.chords[Math.floor(e.time/BAR+1e-9)].tones.includes(e.note%12)).length/strong.length>=.5);}});
+
+test('halftime keeps its main backbeat on beat three and legacy vibes map cleanly',()=>{
+ const t=makeTrack('half',{archetype:'halftime',bars:32});
+ assert.ok(t.events.filter(e=>e.type==='snare').every(e=>Math.abs((e.time/BEAT)%4-2)<1e-8));
+ for(const [legacy,bias] of [['balanced','all'],['heavy','dark']])assert.deepEqual(makeTrack('alias',{bias:legacy}),makeTrack('alias',{bias}));
+});
