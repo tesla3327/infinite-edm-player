@@ -35,7 +35,7 @@ import {renderTrack} from './render.js';
  this.onChange('Rendering next track…');
  if(this.imports.length){const item=this.imports.shift();return item;}
  const seed=crypto.randomUUID(),track=makeNextTrack(seed,{bias:this.bias,bars:this.bars,previous:this.lastGenerated});
- const buffer=await renderTrack(track);this.lastGenerated=track;
+ const buffer=await renderTrack(track,this.ctx);this.lastGenerated=track;
  return {track,buffer};
  }
  queue(){
